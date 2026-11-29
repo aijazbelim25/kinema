@@ -40,3 +40,7 @@ Thumbs.db
 # Local scratch
 *.log
 scratch/
+
+# Screenshots and scratch captures
+demo/shot*.png
+scratch/
