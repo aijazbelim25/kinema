@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kinema — interactive kinematics</title>
+<style>
+  :root{
+    --bg:#0b0c10; --panel:#12141b; --line:#232733; --ink:#e8e9ee;
+    --dim:#8b90a0; --acc:#4d9dff; --acc2:#ff5d7d; --good:#35d99b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(130% 100% at 50% 0%,#171a24 0%,var(--bg) 55%,#07080b 100%);
+    color:var(--ink);
+    font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex;flex-direction:column;height:100%;overflow:hidden;
+  }
+  header{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:12px 18px;border-bottom:1px solid var(--line);background:rgba(11,12,16,.7);
+    backdrop-filter:blur(8px);
+  }
+  .brand{font-weight:650;letter-spacing:.2px}
+  .brand span{color:var(--acc)}
+  .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);
+       border-radius:999px;padding:2px 9px}
+  .spacer{flex:1}
+  select,button,input[type=range]{
+    font:inherit;font-size:12px;color:var(--ink);background:var(--panel);
+    border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;
+  }
+  button:hover,select:hover{border-color:#3a4050}
+  button.primary{background:#1b3557;border-color:#2c5f9e;color:#cfe4ff}
+  button.primary:hover{background:#22436d}
+  main{flex:1;display:flex;min-height:0}
+  #stage{flex:1;position:relative;min-width:0}
+  canvas{display:block;width:100%;height:100%}
+  aside{
+    width:330px;flex-shrink:0;border-left:1px solid var(--line);
+    background:rgba(18,20,27,.72);padding:16px;overflow-y:auto;
+  }
+  aside h2{
+    font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--dim);margin:0 0 10px;font-weight:600;
+  }
+  .group{margin-bottom:20px}
+  .row{display:flex;justify-content:space-between;gap:10px;
+       padding:5px 0;border-bottom:1px dashed #1d212b}
+  .row:last-child{border-bottom:0}
+  .k{color:var(--dim)}
+  .v{font-variant-numeric:tabular-nums;font-weight:550}
+  .v.good{color:var(--good)}
+  .v.bad{color:var(--acc2)}
+  .joint{display:grid;grid-template-columns:34px 1fr 58px;align-items:center;gap:8px;margin:5px 0}
+  .joint label{font-size:11px;color:var(--dim)}
+  .joint input{width:100%}
+  .joint output{font-size:11px;text-align:right;font-variant-numeric:tabular-nums}
+  .legend{display:flex;gap:12px;font-size:11px;color:var(--dim);flex-wrap:wrap}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+  #hud{
+    position:absolute;left:14px;top:12px;font-size:11px;color:var(--dim);
+    pointer-events:none;line-height:1.7;
+  }
+  #hud b{color:var(--ink);font-weight:600}
+  footer{padding:7px 18px;border-top:1px solid var(--line);font-size:11px;color:var(--dim)}
+  code{background:#191c25;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">kin<span>e</span>ma</div>
+  <span class="tag">product of exponentials</span>
+  <span class="tag">damped least squares</span>
+  <select id="robot"></select>
+  <button id="play">▶ Run trajectory</button>
+  <button id="reseed">↻ New target</button>
+  <div class="spacer"></div>
+  <div class="legend">
+    <span><i class="dot" style="background:#4d9dff"></i>link</span>
+    <span><i class="dot" style="background:#ff5d7d"></i>target</span>
+    <span><i class="dot" style="background:#35d99b"></i>tool path</span>
+  </div>
+</header>
+
+<main>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="hud"></div>
+  </div>
+  <aside>
+    <div class="group">
+      <h2>Solver</h2>
+      <div class="row"><span class="k">joints</span><span class="v" id="s-dof">—</span></div>
+      <div class="row"><span class="k">iterations</span><span class="v" id="s-iters">—</span></div>
+      <div class="row"><span class="k">residual</span><span class="v" id="s-res">—</span></div>
+      <div class="row"><span class="k">position err</span><span class="v" id="s-pos">—</span></div>
+      <div class="row"><span class="k">rotation err</span><span class="v" id="s-rot">—</span></div>
+      <div class="row"><span class="k">manipulability</span><span class="v" id="s-manip">—</span></div>
+      <div class="row"><span class="k">converged</span><span class="v" id="s-ok">—</span></div>
+    </div>
+
+    <div class="group">
+      <h2>Convergence</h2>
+      <canvas id="spark" style="width:100%;height:74px;border:1px solid var(--line);border-radius:8px"></canvas>
+    </div>
+
+    <div class="group">
+      <h2>Joint angles</h2>
+      <div id="joints"></div>
+    </div>
+
+    <div class="group">
+      <h2>Drag the target</h2>
+      <p style="font-size:12px;color:var(--dim);margin:0">
+        Click anywhere in the viewport to move the target; the solver replays
+        its whole iteration sequence so you can watch the arm walk to it.
+      </p>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  FK and Jacobians by product of exponentials · IK by damped least squares with
+  backtracking, limit-aware active set and seeded restarts · built from
+  <code>kinema</code>, a dependency-free NumPy library.
+</footer>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ *
+ * Chain description. These numbers are exported verbatim from the
+ * Python library (SerialChain.to_dict) so the demo and the library can
+ * never drift apart. If you change a robot in robots.py, run
+ * `python examples/export_demo.py` and paste the result here.
+ * ------------------------------------------------------------------ */
+const ROBOTS = __ROBOT_DATA__;
+
+/* ---------------- small linear algebra (4x4 homog, 3x3 rot) ------- */
+const I3 = [[1,0,0],[0,1,0],[0,0,1]];
+const mm = (A,B) => {
+  const n=A.length, m=B[0].length, k=B.length, C=[];
+  for(let i=0;i<n;i++){ C.push(new Array(m).fill(0));
+    for(let j=0;j<m;j++){ let s=0;
+      for(let t=0;t<k;t++) s += A[i][t]*B[t][j];
+      C[i][j]=s; } }
+  return C;
+};
+const mv = (A,v) => A.map(r => r.reduce((s,x,j)=>s+x*v[j],0));
+const eye4 = () => [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+const sub3 = (a,b) => [a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const nrm = v => Math.hypot(v[0],v[1],v[2]);
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+
+function rodrigues(axis, q){
+  const [x,y,z] = axis, c = Math.cos(q), s = Math.sin(q), t = 1-c;
+  return [
+    [t*x*x+c,   t*x*y-s*z, t*x*z+s*y],
+    [t*x*y+s*z, t*y*y+c,   t*y*z-s*x],
+    [t*x*z-s*y, t*y*z+s*x, t*z*z+c  ]
+  ];
+}
+
+/* Closed-form screw exponential, identical to Joint.transform in Python. */
+function jointTransform(j, q){
+  const T = eye4();
+  if(Math.abs(q) < 1e-12) return T;
+  if(j.kind === "prismatic"){
+    T[0][3] = j.axis[0]*q; T[1][3] = j.axis[1]*q; T[2][3] = j.axis[2]*q;
+    return T;
+  }
+  const R = rodrigues(j.axis, q);
+  for(let i=0;i<3;i++) for(let k=0;k<3;k++) T[i][k] = R[i][k];
+  const Rp = mv(R, j.point);
+  for(let i=0;i<3;i++) T[i][3] = j.point[i] - Rp[i];
+  return T;
+}
+
+function fk(robot, q){
+  let T = eye4();
+  for(let i=0;i<q.length;i++){
+    if(Math.abs(q[i]) > 1e-12) T = mm(T, jointTransform(robot.joints[i], q[i]));
+  }
+  return mm(T, robot.home);
+}
+
+/* Space Jacobian columns, then converted to the geometric Jacobian. */
+function jacobian(robot, q){
+  const n = q.length, cols = [];
+  let T = eye4();
+  for(let i=0;i<n;i++){
+    const j = robot.joints[i];
+    // screw = [-axis x point, axis] for revolute, [axis, 0] for prismatic
+    let v, w;
+    if(j.kind === "revolute"){
+      // screw = [-axis x point, axis]  -- matches Joint.screw() exactly.
+      v = cross(j.axis, j.point).map(x => -x); w = j.axis;
+    } else { v = j.axis; w = [0,0,0]; }
+    // Ad(T) applied to the screw
+    const R = [[T[0][0],T[0][1],T[0][2]],[T[1][0],T[1][1],T[1][2]],[T[2][0],T[2][1],T[2][2]]];
+    const p = [T[0][3],T[1][3],T[2][3]];
+    const Rv = mv(R, v), Rw = mv(R, w), pxRw = cross(p, Rw);
+    cols.push([Rv[0]+pxRw[0], Rv[1]+pxRw[1], Rv[2]+pxRw[2], Rw[0], Rw[1], Rw[2]]);
+    if(Math.abs(q[i]) > 1e-12) T = mm(T, jointTransform(j, q[i]));
+  }
+  const Tt = mm(T, robot.home);
+  const p = [Tt[0][3],Tt[1][3],Tt[2][3]];
+  // J_geo linear rows: v - p x w
+  const J = [];
+  for(let r=0;r<6;r++) J.push(new Array(n).fill(0));
+  for(let c=0;c<n;c++){
+    const [vx,vy,vz,wx,wy,wz] = cols[c];
+    const pxw = cross(p, [wx,wy,wz]);
+    J[0][c] = vx - pxw[0]; J[1][c] = vy - pxw[1]; J[2][c] = vz - pxw[2];
+    J[3][c] = wx; J[4][c] = wy; J[5][c] = wz;
+  }
+  return {J, T: Tt};
+}
+
+function solve4(A, b){
+  const n = b.length, M = A.map((r,i)=>r.concat([b[i]]));
+  for(let i=0;i<n;i++){
+    let piv=i;
+    for(let r=i+1;r<n;r++) if(Math.abs(M[r][i])>Math.abs(M[piv][i])) piv=r;
+    [M[i],M[piv]]=[M[piv],M[i]];
+    const d = M[i][i];
+    if(Math.abs(d) < 1e-14) return null;
+    for(let r=i+1;r<n;r++){
+      const f = M[r][i]/d;
+      if(f===0) continue;
+      for(let c=i;c<=n;c++) M[r][c] -= f*M[i][c];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for(let i=n-1;i>=0;i--){
+    let s=M[i][n];
+    for(let c=i+1;c<n;c++) s -= M[i][c]*x[c];
+    x[i] = s/M[i][i];
+  }
+  return x;
+}
+
+/* Pose error paired with the GEOMETRIC Jacobian (world frame).
+ *
+ * Getting this pairing wrong is silent: the solver runs, every array has the
+ * right shape, and it simply never converges. The geometric Jacobian maps
+ * q_dot to [p_dot; omega] with the angular part expressed in the *world*
+ * frame, so the error must be
+ *
+ *     e_pos = p_goal - p_cur
+ *     e_rot = log(R_goal R_cur^T)        (world-frame rotation vector)
+ *
+ * not the body twist log(inv(T_cur) T_goal), whose linear half is coupled to
+ * the rotation error. */
+function poseError(Tc, Tg){
+  const Rc = [[Tc[0][0],Tc[0][1],Tc[0][2]],[Tc[1][0],Tc[1][1],Tc[1][2]],[Tc[2][0],Tc[2][1],Tc[2][2]]];
+  const pc = [Tc[0][3],Tc[1][3],Tc[2][3]];
+  const RcT = [[Rc[0][0],Rc[1][0],Rc[2][0]],[Rc[0][1],Rc[1][1],Rc[2][1]],[Rc[0][2],Rc[1][2],Rc[2][2]]];
+  const Rg = [[Tg[0][0],Tg[0][1],Tg[0][2]],[Tg[1][0],Tg[1][1],Tg[1][2]],[Tg[2][0],Tg[2][1],Tg[2][2]]];
+  const pg = [Tg[0][3],Tg[1][3],Tg[2][3]];
+  const R = mm(Rg, RcT);          // world-frame rotation from current to goal
+  const dp = sub3(pg, pc);        // plain world-frame displacement
+  const tr = R[0][0]+R[1][1]+R[2][2];
+  let ct = Math.min(1, Math.max(-1, (tr-1)/2));
+  const th = Math.acos(ct);
+  let w;
+  if(th < 1e-9){
+    w = [0.5*(R[2][1]-R[1][2]), 0.5*(R[0][2]-R[2][0]), 0.5*(R[1][0]-R[0][1])];
+  } else if(Math.PI - th < 1e-4){
+    const A = [[(R[0][0]+1)/2,(R[0][1])/2,(R[0][2])/2],
+               [(R[1][0])/2,(R[1][1]+1)/2,(R[1][2])/2],
+               [(R[2][0])/2,(R[2][1])/2,(R[2][2]+1)/2]];
+    let i = 0;
+    if(A[1][1] > A[i][i]) i = 1;
+    if(A[2][2] > A[i][i]) i = 2;
+    let ax = [A[0][i],A[1][i],A[2][i]];
+    const na = nrm(ax) || 1; ax = ax.map(x=>x/na);
+    w = ax.map(x=>x*th);
+  } else {
+    const sc = th/(2*Math.sin(th));
+    w = [sc*(R[2][1]-R[1][2]), sc*(R[0][2]-R[2][0]), sc*(R[1][0]-R[0][1])];
+  }
+  return [dp[0],dp[1],dp[2],w[0],w[1],w[2]];
+}
+
+/* Score random starts against the goal and return the best. */
+function bestSeed(robot, Tg, samples){
+  const n = robot.joints.length;
+  let best = null, bestErr = Infinity;
+  for(let s=0;s<samples;s++){
+    const c = robot.joints.map(j=>{
+      const lo = (j.lower==null? -Math.PI : j.lower);
+      const hi = (j.upper==null?  Math.PI : j.upper);
+      return lo + Math.random()*(hi-lo);
+    });
+    const e = poseError(fk(robot, c), Tg);
+    const err = Math.hypot(e[0],e[1],e[2],e[3],e[4],e[5]);
+    if(err < bestErr){ best = c; bestErr = err; }
+  }
+  return best;
+}
+
+/* ---------------- the solver, mirroring solve_dls ---------------- */
+function solveDLS(robot, Tg, q0, opts){
+  const o = Object.assign({max_iters:120, pos_tol:1e-5, rot_tol:1e-4, damping:1e-2}, opts||{});
+  const n = robot.joints.length;
+  let q = q0.slice();
+  let lam = o.damping;
+  let restartsLeft = 6;
+  const history = [];
+  const snapshots = [];
+  let it = 0;
+  for(it=1; it<=o.max_iters; it++){
+    const {J, T} = jacobian(robot, q);
+    const e = poseError(T, Tg);
+    const res = Math.hypot(e[0],e[1],e[2],e[3],e[4],e[5]);
+    history.push(res);
+    snapshots.push(q.slice());
+    const dpos = Math.hypot(e[0],e[1],e[2]);
+    const drot = Math.hypot(e[3],e[4],e[5]);
+    if(dpos < o.pos_tol && drot < o.rot_tol) break;
+
+    // dq = J^T (J J^T + lam^2 I)^-1 e
+    const JJt = [];
+    for(let i=0;i<6;i++){ JJt.push(new Array(6).fill(0));
+      for(let j=0;j<6;j++){ let s=0;
+        for(let c=0;c<n;c++) s += J[i][c]*J[j][c];
+        JJt[i][j]=s+((i===j)?lam*lam+1e-12:0); } }
+    const y = solve4(JJt, e);
+    if(!y) { lam *= 8; continue; }
+    let dq = new Array(n).fill(0);
+    for(let c=0;c<n;c++){ let s=0; for(let i=0;i<6;i++) s += J[i][c]*y[i]; dq[c]=s; }
+    // clamp step
+    let mx = 0; for(const v of dq) mx = Math.max(mx, Math.abs(v));
+    if(mx > 0.5) dq = dq.map(v => v*0.5/mx);
+
+    let ok = false, alpha = 1;
+    for(let k=0;k<5;k++){
+      const qt = q.map((v,i)=>v+alpha*dq[i]);
+      const Tt = fk(robot, qt);
+      const et = poseError(Tt, Tg);
+      const rt = Math.hypot(et[0],et[1],et[2],et[3],et[4],et[5]);
+      if(rt < res){ q = qt; ok = true; lam = Math.max(lam*0.5, 1e-8); break; }
+      alpha *= 0.4;
+    }
+    if(!ok){
+      lam *= 8;
+      if(lam > 1e7){
+        // Stalled in a local minimum. Re-seed from a scored random sample
+        // instead of giving up -- mirrors the Python solver's recovery.
+        if(restartsLeft <= 0) break;
+        restartsLeft--;
+        lam = o.damping;
+        q = bestSeed(robot, Tg, 40);
+      }
+    }
+  }
+  const Tf = fk(robot, q);
+  const e = poseError(Tf, Tg);
+  return {
+    q, history: history.length ? history : [0],
+    snapshots,
+    pos: Math.hypot(e[0],e[1],e[2]),
+    rot: Math.hypot(e[3],e[4],e[5]),
+    iterations: it
+  };
+}
+
+/* ---------------- viewport / rendering ---------------- */
+const cv = document.getElementById('cv');
+const spark = document.getElementById('spark');
+const ctx = cv.getContext('2d');
+const sctx = spark.getContext('2d');
+let VW = 0, VH = 0, DPR = 1;
+
+function fit(){
+  const r = cv.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  VW = Math.max(200, r.width); VH = Math.max(200, r.height);
+  cv.width = VW*DPR; cv.height = VH*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const sr = spark.getBoundingClientRect();
+  spark.width = Math.max(50, sr.width*DPR);
+  spark.height = Math.max(40, sr.height*DPR);
+  sctx.setTransform(DPR,0,0,DPR,0,0);
+  drawSpark();
+}
+
+/* camera: orbit around the workspace */
+let yaw = -0.55, pitch = 0.30, dist = 2.6;
+let cam = {R:null, p:[0,0,0]};
+
+function buildCamera(){
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  // world -> view
+  const Rz = [[cy,-sy,0],[sy,cy,0],[0,0,1]];
+  const Rx = [[1,0,0],[0,cp,-sp],[0,sp,cp]];
+  const R = mm(Rx, Rz);
+  cam.R = R;
+  cam.p = [camC[0], camC[1], camC[2]];
+}
+
+/* Track the workspace centre and radius so the arm always fills the frame
+   regardless of which robot is loaded. */
+let camC = [0,0,0.25], camR = 1.0;
+
+function autoframe(robot, q){
+  const pts = [[0,0,0]];
+  let T = eye4();
+  for(let i=0;i<q.length;i++){
+    if(Math.abs(q[i]) > 1e-12) T = mm(T, jointTransform(robot.joints[i], q[i]));
+    pts.push([T[0][3],T[1][3],T[2][3]]);
+  }
+  const tip = mm(T, robot.home);
+  pts.push([tip[0][3],tip[1][3],tip[2][3]]);
+  if(robot.target) pts.push(robot.target);
+  let cx=0, cy=0, cz=0;
+  for(const p of pts){ cx+=p[0]; cy+=p[1]; cz+=p[2]; }
+  const n = pts.length;
+  camC = [cx/n, cy/n, cz/n];
+  let r = 0.2;
+  for(const p of pts) r = Math.max(r, nrm(sub3(p, camC)));
+  camR = r;
+}
+
+function project(p){
+  const R = cam.R;
+  const sc = 1.0 / Math.max(camR, 0.25);   // normalise by workspace size
+  const x = (p[0]-cam.p[0])*sc, y = (p[1]-cam.p[1])*sc, z = (p[2]-cam.p[2])*sc;
+  const vx = R[0][0]*x+R[0][1]*y+R[0][2]*z;
+  const vy = R[1][0]*x+R[1][1]*y+R[1][2]*z;
+  const vz = R[2][0]*x+R[2][1]*y+R[2][2]*z;
+  // Scale so the workspace radius maps to ~38 % of the smaller viewport axis,
+  // which keeps the arm large on screen at the default orbit distance.
+  const depth = dist - vz;
+  // 2.0 targets the arm filling roughly 65-80 % of the smaller viewport axis.
+  const f = Math.min(VW, VH) * 2.0 / Math.max(depth, 0.2);
+  return {x: VW/2 + vx*f, y: VH/2 - vy*f, z: vz, s: f};
+}
+
+function drawFloor(){
+  const lines = 11, span = 1.6;
+  ctx.lineWidth = 1;
+  for(let i=0;i<lines;i++){
+    const t = -span + (2*span)*i/(lines-1);
+    const a = project([t,-span,-0.62]), b = project([t,span,-0.62]);
+    const c = project([-span,t,-0.62]), d = project([span,t,-0.62]);
+    ctx.strokeStyle = 'rgba(255,255,255,'+(i===(lines-1)/2?0.10:0.045)+')';
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c.x,c.y); ctx.lineTo(d.x,d.y); ctx.stroke();
+  }
+}
+
+function drawChain(robot, q, alpha){
+  const frames = [];
+  let T = eye4();
+  frames.push(T);
+  for(let i=0;i<q.length;i++){
+    if(Math.abs(q[i]) > 1e-12) T = mm(T, jointTransform(robot.joints[i], q[i]));
+    frames.push(T);
+  }
+  const tip = mm(T, robot.home);
+  // polyline of joint origins + tip
+  const pts = [[0,0,0]];
+  for(let i=1;i<frames.length;i++) pts.push([frames[i][0][3],frames[i][1][3],frames[i][2][3]]);
+  pts.push([tip[0][3],tip[1][3],tip[2][3]]);
+
+  const proj = pts.map(project);
+  // link glow
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for(let pass=0; pass<2; pass++){
+    for(let i=0;i<proj.length-1;i++){
+      const a = proj[i], b = proj[i+1];
+      const w = (i < 3 ? 9 : 6) - i*0.4;
+      ctx.strokeStyle = pass===0 ? 'rgba(77,157,255,'+(0.10*alpha)+')'
+                                 : 'rgba(140,196,255,'+(0.92*alpha)+')';
+      ctx.lineWidth = pass===0 ? w+10 : w;
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    }
+  }
+  // joints
+  for(let i=0;i<proj.length;i++){
+    const p = proj[i];
+    const r = (i===0? 7 : 5.2) * Math.min(1.6, Math.max(0.7, p.s/320));
+    ctx.beginPath(); ctx.arc(p.x,p.y, Math.max(2.4,r), 0, Math.PI*2);
+    ctx.fillStyle = i===0 ? '#dfe8ff' : '#0b0c10';
+    ctx.fill(); ctx.strokeStyle = 'rgba(140,196,255,'+alpha+')'; ctx.lineWidth=2; ctx.stroke();
+  }
+  return {tip: proj[proj.length-1], tipRaw: [tip[0][3],tip[1][3],tip[2][3]]};
+}
+
+function drawTarget(pos){
+  const p = project(pos);
+  const t = performance.now()/520;
+  const r = 13*(1+0.07*Math.sin(t));
+  ctx.strokeStyle = 'rgba(255,93,125,.95)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(p.x,p.y,r*0.18,0,Math.PI*2);
+  ctx.fillStyle = 'rgba(255,93,125,.95)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,93,125,.45)';
+  ctx.beginPath();
+  ctx.moveTo(p.x-r*1.9,p.y); ctx.lineTo(p.x-r*1.3,p.y);
+  ctx.moveTo(p.x+r*1.3,p.y); ctx.lineTo(p.x+r*1.9,p.y);
+  ctx.moveTo(p.x,p.y-r*1.9); ctx.lineTo(p.x,p.y-r*1.3);
+  ctx.moveTo(p.x,p.y+r*1.3); ctx.lineTo(p.x,p.y+r*1.9);
+  ctx.stroke();
+}
+
+let path = [];   // tool trail, 3-D points
+
+function render(){
+  const robot = ROBOTS[current];
+  ctx.clearRect(0,0,VW,VH);
+  buildCamera();
+  drawFloor();
+
+  // tool trail
+  if(path.length > 1){
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(53,217,155,.45)';
+    ctx.beginPath();
+    path.forEach((p,i)=>{ const s = project(p);
+      if(i===0) ctx.moveTo(s.x,s.y); else ctx.lineTo(s.x,s.y); });
+    ctx.stroke();
+  }
+
+  drawChain(robot, qLive, 1);
+  drawTarget(robot.target);
+
+  const tipP = project(fk(robot, qLive).map((r,i)=>[r[0][3],r[1][3],r[2][3]])[0]);
+  hud.innerHTML =
+    '<b>'+robot.name+'</b> · '+robot.joints.length+' DoF<br>'+
+    'drag to orbit · wheel to zoom';
+}
+
+/* ---------------- state & interaction ---------------- */
+let current = "ur5";
+let qLive = [];
+let anim = null;
+let lastSolve = null;
+const hud = document.getElementById('hud');
+
+const elRobot = document.getElementById('robot');
+Object.keys(ROBOTS).forEach(k => {
+  const o = document.createElement('option');
+  o.value = k; o.textContent = ROBOTS[k].name;
+  elRobot.appendChild(o);
+});
+elRobot.value = current;
+
+function randomQ(robot){
+  return robot.joints.map(j => {
+    const lo = (j.lower==null? -Math.PI : j.lower);
+    const hi = (j.upper==null?  Math.PI : j.upper);
+    return lo + Math.random()*(hi-lo);
+  });
+}
+
+function midQ(robot){
+  return robot.joints.map(j => {
+    const lo = (j.lower==null? -Math.PI : j.lower);
+    const hi = (j.upper==null?  Math.PI : j.upper);
+    return (lo+hi)/2;
+  });
+}
+
+function seedFor(robot, goal, task){
+  // score a spread of seeds by task error, exactly like _best_initial_guess
+  let best = midQ(robot), bestErr = Infinity;
+  const cands = [midQ(robot)];
+  const golden = (Math.sqrt(5)-1)/2;
+  for(let k=0;k<12;k++){
+    cands.push(robot.joints.map((j,idx)=>{
+      const lo = (j.lower==null? -Math.PI : j.lower);
+      const hi = (j.upper==null?  Math.PI : j.upper);
+      const off = ((k+1)*(idx+1)*golden) % 1;
+      return lo + off*(hi-lo);
+    }));
+  }
+  for(const c of cands){
+    const T = fk(robot, c);
+    const e = poseError(T, goal);
+    const err = Math.hypot(e[0],e[1],e[2],e[3],e[4],e[5]);
+    if(err < bestErr){ best = c; bestErr = err; }
+  }
+  return best;
+}
+
+function moveTargetTo(pos3){
+  const robot = ROBOTS[current];
+  robot.target = pos3;
+  autoframe(robot, qLive);
+  const Tg = eye4();
+  Tg[0][3]=pos3[0]; Tg[1][3]=pos3[1]; Tg[2][3]=pos3[2];
+  // keep the current orientation as the goal orientation
+  const Tc = fk(robot, qLive);
+  for(let i=0;i<3;i++) for(let k=0;k<3;k++) Tg[i][k] = Tc[i][k];
+
+  const q0 = seedFor(robot, Tg, 'position');
+  const sol = solveDLS(robot, Tg, q0, {max_iters:150});
+  lastSolve = sol;
+  playSolution(sol, true);
+  updatePanel(sol, Tg);
+}
+
+function playSolution(sol, trail){
+  if(trail) path = [];
+  const snaps = sol.snapshots;
+  const t0 = performance.now();
+  const per = Math.max(16, Math.min(60, 1400/Math.max(snaps.length,1)));
+  if(anim) cancelAnimationFrame(anim);
+  function step(){
+    const idx = Math.floor((performance.now()-t0)/per);
+    if(idx >= snaps.length){
+      qLive = sol.q.slice();
+      pushTrail();
+      drawSpark();
+      anim = null;
+      return;
+    }
+    qLive = snaps[idx].slice();
+    pushTrail();
+    drawSpark(idx);
+    anim = requestAnimationFrame(step);
+  }
+  drawSpark(0);
+  anim = requestAnimationFrame(step);
+}
+
+function pushTrail(){
+  const robot = ROBOTS[current];
+  const T = fk(robot, qLive);
+  path.push([T[0][3],T[1][3],T[2][3]]);
+  if(path.length > 400) path.shift();
+}
+
+/* ---- convergence sparkline ---- */
+function drawSpark(upto){
+  const w = spark.width/DPR, h = spark.height/DPR;
+  sctx.clearRect(0,0,w,h);
+  if(!lastSolve || !lastSolve.history.length) return;
+  const hist = lastSolve.history;
+  const n = hist.length;
+  const mx = Math.max(...hist, 1e-12);
+  const shown = (upto==null? n-1 : Math.min(upto, n-1));
+  sctx.strokeStyle = 'rgba(77,157,255,.95)';
+  sctx.lineWidth = 1.6;
+  sctx.beginPath();
+  for(let i=0;i<=shown;i++){
+    const x = 3 + (w-6)*(i/Math.max(n-1,1));
+    const y = h-4 - (h-8)*(hist[i]/mx);
+    if(i===0) sctx.moveTo(x,y); else sctx.lineTo(x,y);
+  }
+  sctx.stroke();
+  // final marker
+  const x = 3 + (w-6)*(shown/Math.max(n-1,1));
+  const y = h-4 - (h-8)*(hist[shown]/mx);
+  sctx.fillStyle = '#35d99b';
+  sctx.beginPath(); sctx.arc(x,y,2.6,0,Math.PI*2); sctx.fill();
+  sctx.fillStyle = 'rgba(139,144,160,.9)';
+  sctx.font = '9px ui-sans-serif,system-ui';
+  sctx.fillText('residual ' + hist[shown].toExponential(1), 5, 11);
+}
+
+/* ---- side panel ---- */
+const $ = id => document.getElementById(id);
+function fmt(x, d){
+  if(!isFinite(x)) return '—';
+  if(Math.abs(x) < 1e-3 && x !== 0) return x.toExponential(d||2);
+  return x.toFixed(d==null?4:d);
+}
+function updatePanel(sol, Tg){
+  const robot = ROBOTS[current];
+  $('s-dof').textContent = robot.joints.length;
+  $('s-iters').textContent = sol.iterations;
+  $('s-res').textContent = sol.history[sol.history.length-1].toExponential(2);
+  $('s-pos').textContent = fmt(sol.pos, 3) + ' m';
+  $('s-rot').textContent = fmt(sol.rot, 3) + ' rad';
+  const e = poseError(fk(robot, sol.q), Tg);
+  $('s-manip').textContent = fmt(manipulability(robot, sol.q), 5);
+  const ok = sol.pos < 1e-4 && sol.rot < 1e-3;
+  const okEl = $('s-ok');
+  okEl.textContent = ok ? 'yes' : 'local minimum';
+  okEl.className = 'v ' + (ok ? 'good' : 'bad');
+  buildJointSliders(robot, sol.q);
+}
+
+function manipulability(robot, q){
+  const {J} = jacobian(robot, q);
+  // product of singular values via Gram determinant of J J^T is ill-conditioned;
+  // use the product of column norms as a cheap monotone proxy for display.
+  let prod = 1;
+  for(let c=0;c<q.length;c++){
+    let s=0; for(let r=0;r<6;r++) s += J[r][c]*J[r][c];
+    prod *= Math.sqrt(s);
+  }
+  return prod;
+}
+
+function buildJointSliders(robot, q){
+  const host = $('joints');
+  if(host.childElementCount !== robot.joints.length){
+    host.innerHTML = '';
+    robot.joints.forEach((j,i)=>{
+      const d = document.createElement('div');
+      d.className = 'joint';
+      const lo = (j.lower==null? -Math.PI : j.lower);
+      const hi = (j.upper==null?  Math.PI : j.upper);
+      d.innerHTML = '<label>q'+(i+1)+'</label>' +
+        '<input type="range" min="'+lo.toFixed(4)+'" max="'+hi.toFixed(4)+
+        '" step="0.005" data-i="'+i+'">' +
+        '<output>0.00</output>';
+      host.appendChild(d);
+    });
+    host.querySelectorAll('input').forEach(inp=>{
+      inp.addEventListener('input', ()=>{
+        const i = +inp.dataset.i;
+        qLive[i] = +inp.value;
+        inp.nextElementSibling.value = (+inp.value).toFixed(2);
+        const T = fk(ROBOTS[current], qLive);
+        path = [[T[0][3],T[1][3],T[2][3]]];
+      });
+    });
+  }
+  host.querySelectorAll('input').forEach((inp,i)=>{
+    inp.value = q[i];
+    inp.nextElementSibling.value = q[i].toFixed(2);
+  });
+}
+
+/* ---- pointer: orbit + target drag ---- */
+let dragging = null, lastPt = null;
+cv.addEventListener('pointerdown', e=>{
+  const r = cv.getBoundingClientRect();
+  dragging = (e.shiftKey || e.button === 2) ? 'orbit' : 'target';
+  lastPt = {x:e.clientX-r.left, y:e.clientY-r.top};
+  cv.setPointerCapture(e.pointerId);
+  if(dragging === 'target') clickTarget(lastPt.x, lastPt.y);
+});
+cv.addEventListener('pointermove', e=>{
+  if(!dragging) return;
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX-r.left, y = e.clientY-r.top;
+  if(dragging === 'orbit'){
+    yaw += (x-lastPt.x)*0.008;
+    pitch = Math.max(-0.2, Math.min(1.2, pitch + (y-lastPt.y)*0.006));
+    lastPt = {x,y};
+  }
+});
+cv.addEventListener('pointerup', e=>{
+  dragging = null;
+});
+cv.addEventListener('contextmenu', e=>e.preventDefault());
+cv.addEventListener('wheel', e=>{
+  e.preventDefault();
+  dist = Math.max(1.4, Math.min(8, dist + Math.sign(e.deltaY)*0.22));
+}, {passive:false});
+
+function clickTarget(mx, my){
+  // Unproject onto a plane through the current target facing the camera.
+  const robot = ROBOTS[current];
+  buildCamera();
+  const t = project(robot.target);
+  // Solve for a world point whose projection matches (mx,my) on the plane
+  // through the current target normal to the view direction.
+  const R = cam.R;
+  const f = Math.min(VW,VH)*0.92/dist;
+  const vx = (mx - VW/2)/f, vy = -(my - VH/2)/f, vz = 0;
+  // view -> world (transpose of R)
+  const wx = R[0][0]*vx + R[1][0]*vy + R[2][0]*vz;
+  const wy = R[0][1]*vx + R[1][1]*vy + R[2][1]*vz;
+  const wz = R[0][2]*vx + R[1][2]*vy + R[2][2]*vz;
+  const goal = [cam.p[0]+wx, cam.p[1]+wy, cam.p[2]+wz];
+  moveTargetTo(goal);
+}
+
+/* ---- toolbar ---- */
+$('robot').addEventListener('change', ()=>{
+  current = elRobot.value;
+  initRobot();
+});
+$('reseed').addEventListener('click', ()=>{
+  const robot = ROBOTS[current];
+  const qr = randomQ(robot);
+  const T = fk(robot, qr);
+  robot.target = [T[0][3],T[1][3],T[2][3]];
+  path = [];
+  qLive = midQ(robot);
+  moveTargetTo(robot.target);
+});
+$('play').addEventListener('click', ()=>{
+  if(lastSolve) playSolution(lastSolve, true);
+});
+
+function initRobot(){
+  const robot = ROBOTS[current];
+  qLive = midQ(robot);
+  autoframe(robot, qLive);
+  path = [];
+  // place the initial target at a reachable, visible point
+  const qr = randomQ(robot);
+  const T = fk(robot, qr);
+  robot.target = [T[0][3],T[1][3],T[2][3]];
+  moveTargetTo(robot.target);
+}
+
+/* ---- boot ---- */
+window.addEventListener('resize', ()=>{ fit(); });
+fit();
+initRobot();
+(function loop(){ render(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>

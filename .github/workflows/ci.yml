@@ -1,0 +1,65 @@
+name: tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check src tests benchmarks examples
+
+      - name: Format check
+        run: ruff format --check src tests
+
+      - name: Test
+        run: pytest -q --cov=kinema --cov-report=term-missing
+
+      - name: Verify the demo export is current
+        shell: bash
+        run: |
+          python examples/export_demo.py
+          if ! git diff --quiet demo/index.html; then
+            echo "::error::demo/index.html is stale - re-run examples/export_demo.py"
+            git diff --stat demo/index.html
+            exit 1
+          fi
+
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Smoke-test the CLI
+        run: |
+          kinema --version
+          kinema robots
+          kinema fk ur5 --q 0 -1.2 1.4 -0.2 0 0
+          kinema ik ur5 --pos 0.3 0.1 0.4 --rpy 0 45 0 --solver dls
+          kinema bench --robot ur5 --trials 25
