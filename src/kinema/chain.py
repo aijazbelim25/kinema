@@ -295,8 +295,9 @@ class SerialChain:
         T = np.eye(4)
         for i in range(self._n):
             Js[:, i] = adjoint(T) @ self.screws[i]
-            if exps[i] is not None:
-                T = T @ exps[i]
+            exp_i = exps[i]
+            if exp_i is not None:
+                T = T @ exp_i
         T_tool = T @ self.home
 
         # Convert the space twist Jacobian to the geometric one.

@@ -23,7 +23,7 @@ from kinema.robots import (
     scara,
     ur5,
 )
-from kinema.se3 import euler_to_rot, se3
+from kinema.se3 import euler_to_rot, se3, se3_exp
 
 
 def pose_error(T_a, T_b):
@@ -147,6 +147,22 @@ class TestDLSSolver:
                 assert dp < 1e-4 and dr < 1e-3
                 checked += 1
         assert checked > 10
+
+    def test_full_pose_dls_uses_consistent_body_jacobian(self):
+        """Regression test: full-pose DLS must use the true body Jacobian.
+
+        Starting at UR5 q0, a pure body-frame rotation around the tool x-axis
+        is achieved by joint 6 alone. With the true body Jacobian, a lightly
+        damped Gauss-Newton step converges in <= 3 iterations; converting the
+        *geometric* Jacobian with Ad(T^-1) double-subtracts skew(p) and fails
+        within 5 iterations.
+        """
+        ch = ur5()
+        q0 = np.array([0.3, -0.7, 0.8, -0.2, 0.4, 0.1])
+        T_goal = ch.fk(q0) @ se3_exp(np.array([0.0, 0.0, 0.0, 0.3, 0.0, 0.0]))
+        sol = solve_dls(ch, T_goal, q0=q0, max_iters=5, damping=1e-6, task="full")
+        assert sol.success, f"Expected fast convergence, got {sol}"
+        assert sol.iterations <= 3
 
 
 class TestLMSolver:

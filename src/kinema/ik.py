@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .chain import SerialChain
-from .se3 import adjoint, se3_inverse, se3_log, so3_log
+from .se3 import se3_inverse, se3_log, so3_log
 
 __all__ = ["IKSolution", "solve_dls", "solve_lm", "solve_multi_start"]
 
@@ -400,18 +400,13 @@ def solve_dls(
     lam = float(damping)
     restarts_left = 8
     best_q, best_res = q.copy(), np.inf
+    T_cur: np.ndarray | None = None
     it = 0
 
     for it in range(1, max_iters + 1):  # noqa: B007 - reported in the result
-        if task == "full":
-            # One traversal yields both the pose and the Jacobian.
-            _, J_geo = chain.fk_jacobian(q, task="full")
+        if T_cur is None:
             T_cur = chain.fk(q)
-            e = se3_log(se3_inverse(T_cur) @ T_goal)
-            J = adjoint(se3_inverse(T_cur)) @ J_geo
-        else:
-            T_cur = chain.fk(q)
-            e, J = _task_error_and_jacobian(chain, q, T_goal, task, T_cur=T_cur)
+        e, J = _task_error_and_jacobian(chain, q, T_goal, task, T_cur=T_cur)
         residual = float(np.linalg.norm(e))
         history.append(residual)
 
@@ -443,7 +438,7 @@ def solve_dls(
             else:
                 e_try, _ = _task_error_and_jacobian(chain, q_try, T_goal, task, T_cur=T_try)
             if float(np.linalg.norm(e_try)) < residual:
-                q, accepted = q_try, True
+                q, T_cur, accepted = q_try, T_try, True
                 lam = max(lam * 0.5, 1e-8)
                 break
             alpha *= 0.4
@@ -464,6 +459,7 @@ def solve_dls(
         # the target and take the best one. Restarting from the same seed
         # with a tiny jitter just walks back into the same local minimum.
         q = _fresh_seed(chain, T_goal, task, samples=32, seed=restarts_left + 101)
+        T_cur = None
 
     # Report the best configuration visited, not merely the last one.
     q = best_q
@@ -522,11 +518,12 @@ def solve_lm(
     history = [float(np.sqrt(cost(q)))]
     it = 0
     for it in range(1, max_iters + 1):  # noqa: B007 - exposed in IKSolution
-        dp, dr = _errors(chain.fk(q), T_goal)
+        T_cur = chain.fk(q)
+        dp, dr = _errors(T_cur, T_goal)
         if dp < pos_tol and dr < rot_tol:
             break
-        e = _pose_error(chain.fk(q), T_goal)[rows]
-        J = chain.jacobian_body(q)  # pairs with the body-twist error above
+        e = _pose_error(T_cur, T_goal)[rows]
+        J = chain.jacobian_body(q, T=T_cur)  # pairs with the body-twist error above
         J = J[rows, :]
         c0 = float(e @ e)
         improved = False

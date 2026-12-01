@@ -27,7 +27,7 @@ A ground-up implementation, not a wrapper. Every layer is here:
 | Kinematics | Product-of-exponentials forward kinematics, geometric / body / space Jacobians, manipulability, singularity detection |
 | Inverse kinematics | Damped least squares with backtracking, limit-aware active sets, seeded restarts; plus a trust-region Levenberg–Marquardt variant |
 | Trajectories | Minimum-jerk, quintic (with end velocities), trapezoidal; joint-space, straight-line and circular paths |
-| Tooling | CLI, 161 tests at 98 % coverage, CI matrix over 3 OSes × 4 Python versions, reproducible benchmark, zero-build interactive demo |
+| Tooling | CLI, 163 tests at 98 % coverage, CI matrix over 3 OSes × 4 Python versions, reproducible benchmark, zero-build interactive demo |
 
 ## Why product of exponentials
 
@@ -65,13 +65,13 @@ print(arm)                                    # <SerialChain 'ur5' 6 DoF [RRRRRR
 
 q = np.zeros(6)
 T = arm.fk(q)                                 # 4x4 tool pose
-J = arm.jacobian(q)                           # 6x6 body Jacobian
+J = arm.jacobian(q)                           # 6x6 space-frame geometric Jacobian
 print(arm.manipulability(q))                  # Yoshikawa measure
 
 # Drive the tool to a pose
 goal = se3(R=euler_to_rot(0, 45, 0), p=[0.35, 0.10, 0.55])
 sol = solve_dls(arm, goal)
-print(sol)        # <IKSolution converged iters=7 pos=8.1e-14 m rot=2.3e-14 rad>
+print(sol)        # <IKSolution converged iters=90 pos=1.94e-08 m rot=7.88e-08 rad>
 print(sol.q)      # joint angles that reach it
 ```
 
@@ -130,6 +130,8 @@ differ; the ordering will not. Regenerate with:
 python benchmarks/run_bench.py --trials 200 --markdown
 ```
 
+See [docs/CASE_STUDY.md](docs/CASE_STUDY.md) for the frame-convention bug postmortem and before/after benchmark comparison.
+
 **On the misses, honestly.** The failures are local minima, not bugs: a damped
 Gauss-Newton iteration converges to the nearest solution, and for some goals every
 basin reachable from a practical number of restarts is blocked by a joint limit. The
@@ -166,7 +168,7 @@ python examples/export_demo.py   # regenerates demo/index.html
 **Chain layer** (`kinema.chain`)
 - `SerialChain` from screw axes, revolute + prismatic joints, joint limits
 - `fk`, `fk_all`, `joint_positions`
-- `jacobian` (body frame) and `jacobian_space`
+- `jacobian` (space-frame geometric), `jacobian_body` (body frame), and `jacobian_space` (space twist)
 - `manipulability`, `is_singular`
 - JSON round-trip via `to_dict` / `from_dict`
 
@@ -198,7 +200,7 @@ reference implementation:
 - the Jacobian is validated against **finite differences** of the forward map
 
 ```bash
-pytest -q                                        # 161 tests
+pytest -q                                        # 163 tests
 pytest --cov=kinema --cov-report=term-missing    # 98 % statement coverage
 ```
 
@@ -206,10 +208,10 @@ pytest --cov=kinema --cov-report=term-missing    # 98 % statement coverage
 
 **Damping is adaptive, not fixed.** A fixed $\lambda$ forces a trade-off between
 convergence speed away from singularities and stability near them. `solve_dls` starts
-small, grows by 4× when a step increases the error, and decays by 0.7× when it helps.
+small, grows by 8× when a step fails to reduce the error, and decays by 0.5× when it helps.
 
 **The error vector is a Lie algebra element.** Pose error is computed as
-`log(T_cur @ inv(T_goal))`, not as `(position difference, matrix difference)`. Naive
+`log(inv(T_cur) @ T_goal)`, not as `(position difference, matrix difference)`. Naive
 error measures break down near 180° rotations, where a matrix difference of 2 can mean
 a rotation of 180° or of 0°. The log map is the only measure that is both geodesic and
 continuous.
@@ -228,7 +230,7 @@ src/kinema/
   trajectory.py  time scalings and Cartesian/joint paths
   robots.py      reference manipulators with published dimensions
   cli.py         the `kinema` command
-tests/           161 tests, 98 % coverage
+tests/           163 tests, 98 % coverage
 benchmarks/      reproducible IK benchmark
 demo/            zero-build interactive viewer (generated)
 examples/        runnable examples

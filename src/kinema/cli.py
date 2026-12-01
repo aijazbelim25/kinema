@@ -15,6 +15,7 @@ import argparse
 import json
 import sys
 import time
+from collections.abc import Callable
 
 import numpy as np
 
@@ -33,7 +34,7 @@ from .robots import (
 )
 from .se3 import euler_to_rot, se3
 
-ROBOTS = {
+ROBOTS: dict[str, Callable[[], SerialChain]] = {
     "planar_2r": planar_2r,
     "planar_3r": planar_3r,
     "spatial_3r": spatial_3r,
@@ -94,7 +95,7 @@ def cmd_ik(args) -> int:
     ch = _robot(args.robot)
     pos = np.array(args.pos, dtype=float)
     rpy = np.array(args.rpy, dtype=float)
-    T_goal = se3(R=euler_to_rot(*rpy, degrees=True), p=pos)
+    T_goal = se3(R=euler_to_rot(rpy[0], rpy[1], rpy[2], degrees=True), p=pos)
 
     t0 = time.perf_counter()
     if args.solver == "dls":
@@ -166,7 +167,7 @@ def cmd_bench(args) -> int:
     print(f"  success rate  : {100.0 * ok / args.trials:.2f} %")
     print(f"  latency p50   : {np.percentile(t, 50):.3f} ms")
     print(f"  latency p95   : {np.percentile(t, 95):.3f} ms")
-    print(f"  latency max   : {t.max():.3f} ms")
+    print(f"  latency max   : {float(np.max(t)):.3f} ms")
     print(f"  iters (mean)  : {np.mean(iters):.1f}")
     print(f"  pos err (med) : {np.median(perr):.3e} m")
     print(f"  rot err (med) : {np.median(rerr):.3e} rad")

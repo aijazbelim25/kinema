@@ -6,66 +6,105 @@
 <title>kinema — interactive kinematics</title>
 <style>
   :root{
-    --bg:#0b0c10; --panel:#12141b; --line:#232733; --ink:#e8e9ee;
-    --dim:#8b90a0; --acc:#4d9dff; --acc2:#ff5d7d; --good:#35d99b;
+    --bg:#090b10; --panel:#10131b; --panel2:#161a24; --line:#222836; --ink:#eef1f7;
+    --dim:#8f98ab; --acc:#38bdf8; --acc-soft:rgba(56,189,248,.16);
+    --acc2:#fb7185; --good:#34d399; --warn:#fbbf24;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;height:100%}
+  ::selection{background:rgba(56,189,248,.28);color:var(--ink)}
+  html,body{margin:0;height:100%;background:var(--bg)}
   body{
-    background:radial-gradient(130% 100% at 50% 0%,#171a24 0%,var(--bg) 55%,#07080b 100%);
+    background:radial-gradient(120% 90% at 38% 0%,#141a28 0%,var(--bg) 58%,#06070a 100%);
     color:var(--ink);
-    font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font:13.5px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     display:flex;flex-direction:column;height:100%;overflow:hidden;
   }
   header{
-    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
-    padding:12px 18px;border-bottom:1px solid var(--line);background:rgba(11,12,16,.7);
-    backdrop-filter:blur(8px);
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    padding:10px 18px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.82);
+    backdrop-filter:blur(10px);z-index:2;
   }
-  .brand{font-weight:650;letter-spacing:.2px}
+  .brand{font-weight:700;font-size:15px;letter-spacing:-.02em}
   .brand span{color:var(--acc)}
   .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);
-       border-radius:999px;padding:2px 9px}
+       border-radius:999px;padding:2px 9px;background:rgba(255,255,255,.02)}
   .spacer{flex:1}
-  select,button,input[type=range]{
-    font:inherit;font-size:12px;color:var(--ink);background:var(--panel);
-    border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;
+  select,button{
+    font:inherit;font-size:12px;font-weight:500;color:var(--ink);background:var(--panel2);
+    border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:6px;transition:border-color .15s,background .15s;
   }
-  button:hover,select:hover{border-color:#3a4050}
-  button.primary{background:#1b3557;border-color:#2c5f9e;color:#cfe4ff}
-  button.primary:hover{background:#22436d}
+  button svg{width:13px;height:13px;flex-shrink:0}
+  button:hover,select:hover{border-color:#3a4459;background:#1b202d}
+  button.primary{background:#122b42;border-color:#265b88;color:#cceaff}
+  button.primary:hover{background:#183856;border-color:#38bdf8}
+  button:focus-visible,select:focus-visible,input:focus-visible{
+    outline:2px solid var(--acc);outline-offset:2px;
+  }
   main{flex:1;display:flex;min-height:0}
-  #stage{flex:1;position:relative;min-width:0}
+  #stage{flex:1;position:relative;min-width:0;min-height:260px}
   canvas{display:block;width:100%;height:100%}
   aside{
-    width:330px;flex-shrink:0;border-left:1px solid var(--line);
-    background:rgba(18,20,27,.72);padding:16px;overflow-y:auto;
+    width:340px;flex-shrink:0;border-left:1px solid var(--line);
+    background:rgba(16,19,27,.86);padding:16px;overflow-y:auto;
+    scrollbar-width:thin;scrollbar-color:#2c3446 transparent;
   }
+  aside::-webkit-scrollbar{width:6px}
+  aside::-webkit-scrollbar-thumb{background:#2c3446;border-radius:999px}
   aside h2{
-    font-size:11px;letter-spacing:.12em;text-transform:uppercase;
-    color:var(--dim);margin:0 0 10px;font-weight:600;
+    font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--dim);margin:0 0 8px;font-weight:650;
   }
-  .group{margin-bottom:20px}
+  .section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .section-head h2{margin:0}
+  .meta-pill{font-size:11px;font-variant-numeric:tabular-nums;color:var(--dim)}
+  .group{margin-bottom:18px}
   .row{display:flex;justify-content:space-between;gap:10px;
-       padding:5px 0;border-bottom:1px dashed #1d212b}
+       padding:5px 0;border-bottom:1px dashed #1c2230}
   .row:last-child{border-bottom:0}
   .k{color:var(--dim)}
-  .v{font-variant-numeric:tabular-nums;font-weight:550}
+  .v{font-variant-numeric:tabular-nums;font-weight:600}
   .v.good{color:var(--good)}
   .v.bad{color:var(--acc2)}
-  .joint{display:grid;grid-template-columns:34px 1fr 58px;align-items:center;gap:8px;margin:5px 0}
-  .joint label{font-size:11px;color:var(--dim)}
-  .joint input{width:100%}
-  .joint output{font-size:11px;text-align:right;font-variant-numeric:tabular-nums}
+  .joint{display:grid;grid-template-columns:30px 1fr 54px;align-items:center;gap:8px;margin:6px 0}
+  .joint label{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .joint output{font-size:11px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:999px;
+    background:#232a3a;border:0;padding:0;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;appearance:none;width:13px;height:13px;border-radius:50%;
+    background:var(--acc);border:2px solid #090b10;box-shadow:0 1px 4px rgba(0,0,0,.5);
+    transition:transform .12s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.15)}
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border-radius:50%;background:var(--acc);border:2px solid #090b10;
+  }
+  .scrub-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+  .scrub-row label{font-size:11px;color:var(--dim);white-space:nowrap}
   .legend{display:flex;gap:12px;font-size:11px;color:var(--dim);flex-wrap:wrap}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
   #hud{
-    position:absolute;left:14px;top:12px;font-size:11px;color:var(--dim);
-    pointer-events:none;line-height:1.7;
+    position:absolute;left:16px;top:14px;font-size:11.5px;color:var(--dim);
+    pointer-events:none;line-height:1.65;background:rgba(9,11,16,.55);
+    padding:7px 11px;border-radius:8px;border:1px solid rgba(34,40,54,.7);
+    backdrop-filter:blur(6px);
   }
-  #hud b{color:var(--ink);font-weight:600}
-  footer{padding:7px 18px;border-top:1px solid var(--line);font-size:11px;color:var(--dim)}
-  code{background:#191c25;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:11px}
+  #hud b{color:var(--ink);font-weight:650}
+  footer{padding:7px 18px;border-top:1px solid var(--line);font-size:11px;color:var(--dim);
+         display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  code{background:#151923;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:11px}
+  @media (max-width:820px){
+    body{overflow:auto;height:auto;min-height:100%}
+    main{flex-direction:column}
+    #stage{height:52vh;min-height:300px}
+    aside{width:100%;border-left:0;border-top:1px solid var(--line);overflow:visible}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none!important}
+  }
 </style>
 </head>
 <body>
@@ -73,14 +112,20 @@
   <div class="brand">kin<span>e</span>ma</div>
   <span class="tag">product of exponentials</span>
   <span class="tag">damped least squares</span>
-  <select id="robot"></select>
-  <button id="play">▶ Run trajectory</button>
-  <button id="reseed">↻ New target</button>
+  <select id="robot" aria-label="Select robot model"></select>
+  <button id="play" class="primary" type="button" aria-label="Replay solver trajectory">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="4 3 13 8 4 13 4 3"/></svg>
+    Replay trace
+  </button>
+  <button id="reseed" type="button" aria-label="Generate new reachable target">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65"/><polyline points="13.5 2.5 13.5 5.5 10.5 5.5"/></svg>
+    New target
+  </button>
   <div class="spacer"></div>
   <div class="legend">
-    <span><i class="dot" style="background:#4d9dff"></i>link</span>
-    <span><i class="dot" style="background:#ff5d7d"></i>target</span>
-    <span><i class="dot" style="background:#35d99b"></i>tool path</span>
+    <span><i class="dot" style="background:var(--acc)"></i>link</span>
+    <span><i class="dot" style="background:var(--acc2)"></i>target</span>
+    <span><i class="dot" style="background:var(--good)"></i>tool path</span>
   </div>
 </header>
 
@@ -102,8 +147,15 @@
     </div>
 
     <div class="group">
-      <h2>Convergence</h2>
-      <canvas id="spark" style="width:100%;height:74px;border:1px solid var(--line);border-radius:8px"></canvas>
+      <div class="section-head">
+        <h2>Convergence (log₁₀)</h2>
+        <span class="meta-pill" id="s-step">—</span>
+      </div>
+      <canvas id="spark" style="width:100%;height:96px;border:1px solid var(--line);border-radius:8px;background:#0b0e15"></canvas>
+      <div class="scrub-row">
+        <label for="scrub">Step</label>
+        <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Scrub solver iteration">
+      </div>
     </div>
 
     <div class="group">
@@ -122,9 +174,8 @@
 </main>
 
 <footer>
-  FK and Jacobians by product of exponentials · IK by damped least squares with
-  backtracking, limit-aware active set and seeded restarts · built from
-  <code>kinema</code>, a dependency-free NumPy library.
+  <span>FK and Jacobians by product of exponentials · IK by damped least squares with backtracking and seeded restarts</span>
+  <span>Exported from <code>kinema</code> (NumPy-only Python library) · Drag viewport to move target · Shift-drag to orbit · Wheel to zoom</span>
 </footer>
 
 <script>
@@ -1191,9 +1242,9 @@ function buildCamera(){
 
 /* Track the workspace centre and radius so the arm always fills the frame
    regardless of which robot is loaded. */
-let camC = [0,0,0.25], camR = 1.0;
+let camC = [0,0,0.25], camR = 1.0, floorZ = -0.35;
 
-function autoframe(robot, q){
+function collectChainPts(robot, q){
   const pts = [[0,0,0]];
   let T = eye4();
   for(let i=0;i<q.length;i++){
@@ -1202,14 +1253,22 @@ function autoframe(robot, q){
   }
   const tip = mm(T, robot.home);
   pts.push([tip[0][3],tip[1][3],tip[2][3]]);
+  return pts;
+}
+
+function autoframe(robot, qList){
+  const pts = [];
+  const list = Array.isArray(qList[0]) ? qList : [qList];
+  for(const q of list) pts.push(...collectChainPts(robot, q));
   if(robot.target) pts.push(robot.target);
-  let cx=0, cy=0, cz=0;
-  for(const p of pts){ cx+=p[0]; cy+=p[1]; cz+=p[2]; }
+  let cx=0, cy=0, cz=0, minZ = Infinity;
+  for(const p of pts){ cx+=p[0]; cy+=p[1]; cz+=p[2]; minZ = Math.min(minZ, p[2]); }
   const n = pts.length;
   camC = [cx/n, cy/n, cz/n];
-  let r = 0.2;
+  let r = 0.25;
   for(const p of pts) r = Math.max(r, nrm(sub3(p, camC)));
-  camR = r;
+  camR = r * 1.12;
+  floorZ = Math.min(-0.08, minZ - 0.14 * r);
 }
 
 function project(p){
@@ -1228,54 +1287,76 @@ function project(p){
 }
 
 function drawFloor(){
-  const lines = 11, span = 1.6;
+  const lines = 11, span = Math.max(1.4, camR * 1.35);
   ctx.lineWidth = 1;
   for(let i=0;i<lines;i++){
     const t = -span + (2*span)*i/(lines-1);
-    const a = project([t,-span,-0.62]), b = project([t,span,-0.62]);
-    const c = project([-span,t,-0.62]), d = project([span,t,-0.62]);
-    ctx.strokeStyle = 'rgba(255,255,255,'+(i===(lines-1)/2?0.10:0.045)+')';
+    const a = project([camC[0]+t, camC[1]-span, floorZ]), b = project([camC[0]+t, camC[1]+span, floorZ]);
+    const c = project([camC[0]-span, camC[1]+t, floorZ]), d = project([camC[0]+span, camC[1]+t, floorZ]);
+    ctx.strokeStyle = 'rgba(148,163,184,'+(i===(lines-1)/2?0.12:0.045)+')';
     ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(c.x,c.y); ctx.lineTo(d.x,d.y); ctx.stroke();
+  }
+  // Base pedestal ring
+  const base = project([0,0,floorZ]);
+  ctx.strokeStyle = 'rgba(56,189,248,0.22)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.ellipse(base.x, base.y, 16, 9, 0, 0, Math.PI*2); ctx.stroke();
+}
+
+function drawTriad(T, len){
+  const o = [T[0][3], T[1][3], T[2][3]];
+  const p0 = project(o);
+  const cols = ['#f87171', '#4ade80', '#38bdf8'];
+  for(let a=0;a<3;a++){
+    const end = [o[0]+T[0][a]*len, o[1]+T[1][a]*len, o[2]+T[2][a]*len];
+    const p1 = project(end);
+    ctx.strokeStyle = cols[a];
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(p0.x,p0.y); ctx.lineTo(p1.x,p1.y); ctx.stroke();
   }
 }
 
 function drawChain(robot, q, alpha){
-  const frames = [];
-  let T = eye4();
-  frames.push(T);
-  for(let i=0;i<q.length;i++){
-    if(Math.abs(q[i]) > 1e-12) T = mm(T, jointTransform(robot.joints[i], q[i]));
-    frames.push(T);
-  }
-  const tip = mm(T, robot.home);
-  // polyline of joint origins + tip
-  const pts = [[0,0,0]];
-  for(let i=1;i<frames.length;i++) pts.push([frames[i][0][3],frames[i][1][3],frames[i][2][3]]);
-  pts.push([tip[0][3],tip[1][3],tip[2][3]]);
+  const pts = collectChainPts(robot, q);
+  const shadow = pts.map(p => project([p[0], p[1], floorZ]));
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // Ground-plane shadow
+  ctx.strokeStyle = 'rgba(0,0,0,'+(0.35*alpha)+')';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  shadow.forEach((s,i)=>{ if(i===0) ctx.moveTo(s.x,s.y); else ctx.lineTo(s.x,s.y); });
+  ctx.stroke();
 
   const proj = pts.map(project);
-  // link glow
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for(let pass=0; pass<2; pass++){
-    for(let i=0;i<proj.length-1;i++){
-      const a = proj[i], b = proj[i+1];
-      const w = (i < 3 ? 9 : 6) - i*0.4;
-      ctx.strokeStyle = pass===0 ? 'rgba(77,157,255,'+(0.10*alpha)+')'
-                                 : 'rgba(140,196,255,'+(0.92*alpha)+')';
-      ctx.lineWidth = pass===0 ? w+10 : w;
-      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
-    }
+  // Link casing + inner core
+  for(let i=0;i<proj.length-1;i++){
+    const a = proj[i], b = proj[i+1];
+    const w = Math.max(3.2, (i < 3 ? 9.5 : 6.5) - i*0.45);
+    ctx.strokeStyle = 'rgba(56,189,248,'+(0.14*alpha)+')';
+    ctx.lineWidth = w + 8;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(15,23,42,'+(0.9*alpha)+')';
+    ctx.lineWidth = w + 2.2;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(125,211,252,'+(0.95*alpha)+')';
+    ctx.lineWidth = w * 0.72;
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
   }
-  // joints
+  // Joints
   for(let i=0;i<proj.length;i++){
     const p = proj[i];
-    const r = (i===0? 7 : 5.2) * Math.min(1.6, Math.max(0.7, p.s/320));
-    ctx.beginPath(); ctx.arc(p.x,p.y, Math.max(2.4,r), 0, Math.PI*2);
-    ctx.fillStyle = i===0 ? '#dfe8ff' : '#0b0c10';
-    ctx.fill(); ctx.strokeStyle = 'rgba(140,196,255,'+alpha+')'; ctx.lineWidth=2; ctx.stroke();
+    const r = (i===0? 7.2 : i===proj.length-1? 4.6 : 5.4) * Math.min(1.5, Math.max(0.75, p.s/320));
+    ctx.beginPath(); ctx.arc(p.x,p.y, Math.max(2.6,r), 0, Math.PI*2);
+    ctx.fillStyle = i===0 ? '#e0f2fe' : (i===proj.length-1 ? '#34d399' : '#0b0e15');
+    ctx.fill();
+    ctx.strokeStyle = i===proj.length-1 ? 'rgba(52,211,153,'+alpha+')' : 'rgba(125,211,252,'+alpha+')';
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
-  return {tip: proj[proj.length-1], tipRaw: [tip[0][3],tip[1][3],tip[2][3]]};
+  return {tip: proj[proj.length-1], tipRaw: pts[pts.length-1]};
 }
 
 function drawTarget(pos){
@@ -1312,13 +1393,15 @@ function render(){
     ctx.stroke();
   }
 
+  drawTriad(eye4(), camR * 0.14);
+  if(robot.targetT) drawTriad(robot.targetT, camR * 0.13);
   drawChain(robot, qLive, 1);
+  drawTriad(fk(robot, qLive), camR * 0.11);
   drawTarget(robot.target);
 
-  const tipP = project(fk(robot, qLive).map((r,i)=>[r[0][3],r[1][3],r[2][3]])[0]);
   hud.innerHTML =
     '<b>'+robot.name+'</b> · '+robot.joints.length+' DoF<br>'+
-    'drag to orbit · wheel to zoom';
+    'drag to move target · shift-drag to orbit · wheel to zoom';
 }
 
 /* ---------------- state & interaction ---------------- */
@@ -1374,35 +1457,45 @@ function seedFor(robot, goal, task){
   return best;
 }
 
+function solveToPose(Tg, qStart){
+  const robot = ROBOTS[current];
+  robot.target = [Tg[0][3], Tg[1][3], Tg[2][3]];
+  robot.targetT = Tg;
+  const q0 = qStart ? qStart.slice() : seedFor(robot, Tg, 'full');
+  const sol = solveDLS(robot, Tg, q0, {max_iters:150});
+  lastSolve = sol;
+  autoframe(robot, [q0, sol.q]);
+  playSolution(sol, true);
+  updatePanel(sol, Tg);
+}
+
 function moveTargetTo(pos3){
   const robot = ROBOTS[current];
-  robot.target = pos3;
-  autoframe(robot, qLive);
   const Tg = eye4();
   Tg[0][3]=pos3[0]; Tg[1][3]=pos3[1]; Tg[2][3]=pos3[2];
   // keep the current orientation as the goal orientation
   const Tc = fk(robot, qLive);
   for(let i=0;i<3;i++) for(let k=0;k<3;k++) Tg[i][k] = Tc[i][k];
-
-  const q0 = seedFor(robot, Tg, 'position');
-  const sol = solveDLS(robot, Tg, q0, {max_iters:150});
-  lastSolve = sol;
-  playSolution(sol, true);
-  updatePanel(sol, Tg);
+  solveToPose(Tg, seedFor(robot, Tg, 'position'));
 }
 
 function playSolution(sol, trail){
   if(trail) path = [];
   const snaps = sol.snapshots;
+  const scrub = document.getElementById('scrub');
+  if(scrub){
+    scrub.max = String(Math.max(0, snaps.length - 1));
+    scrub.value = '0';
+  }
   const t0 = performance.now();
-  const per = Math.max(16, Math.min(60, 1400/Math.max(snaps.length,1)));
+  const per = Math.max(22, Math.min(70, 1400/Math.max(snaps.length,1)));
   if(anim) cancelAnimationFrame(anim);
   function step(){
     const idx = Math.floor((performance.now()-t0)/per);
     if(idx >= snaps.length){
       qLive = sol.q.slice();
       pushTrail();
-      drawSpark();
+      drawSpark(snaps.length - 1);
       anim = null;
       return;
     }
@@ -1422,32 +1515,72 @@ function pushTrail(){
   if(path.length > 400) path.shift();
 }
 
-/* ---- convergence sparkline ---- */
+/* ---- convergence sparkline (log10 residual) ---- */
 function drawSpark(upto){
   const w = spark.width/DPR, h = spark.height/DPR;
   sctx.clearRect(0,0,w,h);
   if(!lastSolve || !lastSolve.history.length) return;
   const hist = lastSolve.history;
   const n = hist.length;
-  const mx = Math.max(...hist, 1e-12);
   const shown = (upto==null? n-1 : Math.min(upto, n-1));
-  sctx.strokeStyle = 'rgba(77,157,255,.95)';
-  sctx.lineWidth = 1.6;
+  const stepEl = document.getElementById('s-step');
+  if(stepEl) stepEl.textContent = 'iter ' + (shown + 1) + ' / ' + n;
+  const scrub = document.getElementById('scrub');
+  if(scrub && anim) scrub.value = String(shown);
+
+  const minLog = -7, maxLog = Math.max(0.5, Math.ceil(Math.log10(Math.max(hist[0], 1e-6)) * 2) / 2);
+  const padL = 6, padR = 6, padT = 18, padB = 8;
+  const mapX = i => padL + (w - padL - padR) * (i / Math.max(n - 1, 1));
+  const mapY = v => {
+    const lv = Math.max(minLog, Math.min(maxLog, Math.log10(Math.max(v, 1e-12))));
+    return padT + (h - padT - padB) * (1 - (lv - minLog) / (maxLog - minLog));
+  };
+
+  // Subtle log10 decade gridlines
+  sctx.font = '9px ui-sans-serif,system-ui';
+  for(const dec of [0, -2, -4, -6]){
+    if(dec > maxLog || dec < minLog) continue;
+    const gy = mapY(Math.pow(10, dec));
+    sctx.strokeStyle = 'rgba(148,163,184,0.12)';
+    sctx.lineWidth = 1;
+    sctx.setLineDash([2, 3]);
+    sctx.beginPath(); sctx.moveTo(padL, gy); sctx.lineTo(w - padR, gy); sctx.stroke();
+    sctx.setLineDash([]);
+    sctx.fillStyle = 'rgba(143,152,171,0.55)';
+    sctx.fillText('1e' + dec, w - 26, gy - 2);
+  }
+
+  // Area fill under curve
+  const grad = sctx.createLinearGradient(0, padT, 0, h - padB);
+  grad.addColorStop(0, 'rgba(56,189,248,0.22)');
+  grad.addColorStop(1, 'rgba(56,189,248,0.0)');
   sctx.beginPath();
   for(let i=0;i<=shown;i++){
-    const x = 3 + (w-6)*(i/Math.max(n-1,1));
-    const y = h-4 - (h-8)*(hist[i]/mx);
+    const x = mapX(i), y = mapY(hist[i]);
+    if(i===0) sctx.moveTo(x,y); else sctx.lineTo(x,y);
+  }
+  sctx.lineTo(mapX(shown), h - padB);
+  sctx.lineTo(mapX(0), h - padB);
+  sctx.closePath();
+  sctx.fillStyle = grad;
+  sctx.fill();
+
+  // Curve
+  sctx.strokeStyle = 'rgba(56,189,248,0.95)';
+  sctx.lineWidth = 1.8;
+  sctx.beginPath();
+  for(let i=0;i<=shown;i++){
+    const x = mapX(i), y = mapY(hist[i]);
     if(i===0) sctx.moveTo(x,y); else sctx.lineTo(x,y);
   }
   sctx.stroke();
-  // final marker
-  const x = 3 + (w-6)*(shown/Math.max(n-1,1));
-  const y = h-4 - (h-8)*(hist[shown]/mx);
-  sctx.fillStyle = '#35d99b';
-  sctx.beginPath(); sctx.arc(x,y,2.6,0,Math.PI*2); sctx.fill();
-  sctx.fillStyle = 'rgba(139,144,160,.9)';
-  sctx.font = '9px ui-sans-serif,system-ui';
-  sctx.fillText('residual ' + hist[shown].toExponential(1), 5, 11);
+
+  // Active marker
+  const x = mapX(shown), y = mapY(hist[shown]);
+  sctx.fillStyle = '#34d399';
+  sctx.beginPath(); sctx.arc(x,y,3.2,0,Math.PI*2); sctx.fill();
+  sctx.fillStyle = 'rgba(238,241,247,0.88)';
+  sctx.fillText('residual ' + hist[shown].toExponential(2), padL, 11);
 }
 
 /* ---- side panel ---- */
@@ -1545,14 +1678,10 @@ cv.addEventListener('wheel', e=>{
 }, {passive:false});
 
 function clickTarget(mx, my){
-  // Unproject onto a plane through the current target facing the camera.
-  const robot = ROBOTS[current];
+  // Unproject onto a plane through the camera centre facing the camera.
   buildCamera();
-  const t = project(robot.target);
-  // Solve for a world point whose projection matches (mx,my) on the plane
-  // through the current target normal to the view direction.
   const R = cam.R;
-  const f = Math.min(VW,VH)*0.92/dist;
+  const f = Math.min(VW, VH) * 2.0 / dist / Math.max(camR, 0.25);
   const vx = (mx - VW/2)/f, vy = -(my - VH/2)/f, vz = 0;
   // view -> world (transpose of R)
   const wx = R[0][0]*vx + R[1][0]*vy + R[2][0]*vz;
@@ -1561,6 +1690,18 @@ function clickTarget(mx, my){
   const goal = [cam.p[0]+wx, cam.p[1]+wy, cam.p[2]+wz];
   moveTargetTo(goal);
 }
+
+/* ---- curated showcase targets (deterministic strong convergence traces) ---- */
+const SHOWCASE = {
+  ur5:           { q0: [0.15, -0.45, 0.65, -0.25, 0.35, 0.10], qGoal: [0.85, -1.15, 1.35, -0.55, 1.05, -0.45] },
+  puma560:       { q0: [0.10, -0.35, 0.45,  0.10, 0.25, 0.00], qGoal: [0.70, -0.95, 1.05, -0.40, 0.85,  0.50] },
+  panda_7dof:    { q0: [0.00, -0.40, 0.00, -1.40, 0.00, 1.10, 0.00], qGoal: [0.65, -0.85, 0.35, -1.85, 0.45, 1.65, 0.55] },
+  scara:         { q0: [0.10,  0.20, 0.05], qGoal: [1.05, -0.95, 0.14] },
+  spatial_3r:    { q0: [0.15,  0.25, -0.20], qGoal: [0.95, -0.85, 1.10] },
+  planar_2r:     { q0: [0.20,  0.40], qGoal: [0.95, -1.15] },
+  planar_3r:     { q0: [0.10,  0.20, -0.15], qGoal: [0.85, -0.75, 0.90] },
+  cartesian_xyz: { q0: [0.10,  0.10, 0.10], qGoal: [0.55, -0.35, 0.45] },
+};
 
 /* ---- toolbar ---- */
 $('robot').addEventListener('change', ()=>{
@@ -1571,25 +1712,39 @@ $('reseed').addEventListener('click', ()=>{
   const robot = ROBOTS[current];
   const qr = randomQ(robot);
   const T = fk(robot, qr);
-  robot.target = [T[0][3],T[1][3],T[2][3]];
   path = [];
   qLive = midQ(robot);
-  moveTargetTo(robot.target);
+  solveToPose(T);
 });
 $('play').addEventListener('click', ()=>{
   if(lastSolve) playSolution(lastSolve, true);
 });
+$('scrub').addEventListener('input', ()=>{
+  if(!lastSolve || !lastSolve.snapshots.length) return;
+  if(anim){ cancelAnimationFrame(anim); anim = null; }
+  const idx = Math.min(+($('scrub').value), lastSolve.snapshots.length - 1);
+  qLive = lastSolve.snapshots[idx].slice();
+  path = [];
+  for(let i=0;i<=idx;i++){
+    const T = fk(ROBOTS[current], lastSolve.snapshots[i]);
+    path.push([T[0][3],T[1][3],T[2][3]]);
+  }
+  drawSpark(idx);
+});
 
 function initRobot(){
   const robot = ROBOTS[current];
-  qLive = midQ(robot);
-  autoframe(robot, qLive);
   path = [];
-  // place the initial target at a reachable, visible point
-  const qr = randomQ(robot);
-  const T = fk(robot, qr);
-  robot.target = [T[0][3],T[1][3],T[2][3]];
-  moveTargetTo(robot.target);
+  const sc = SHOWCASE[current];
+  if(sc){
+    qLive = sc.q0.slice();
+    const Tg = fk(robot, sc.qGoal);
+    solveToPose(Tg, sc.q0);
+  } else {
+    qLive = midQ(robot);
+    const qr = randomQ(robot);
+    solveToPose(fk(robot, qr));
+  }
 }
 
 /* ---- boot ---- */
