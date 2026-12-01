@@ -2,7 +2,7 @@
 
 **Rigid-body kinematics for serial robot arms — SE(3) math, product-of-exponentials forward kinematics, analytic Jacobians, and three inverse-kinematics solvers that actually converge.**
 
-[![tests](https://github.com/aijaz/kinema/actions/workflows/ci.yml/badge.svg)](https://github.com/aijaz/kinema/actions/workflows/ci.yml)
+[![tests](https://github.com/aijazbelim25/kinema/actions/workflows/ci.yml/badge.svg)](https://github.com/aijazbelim25/kinema/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Dependencies: numpy](https://img.shields.io/badge/dependencies-numpy%20only-orange.svg)](#)
